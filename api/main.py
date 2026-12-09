@@ -1,6 +1,7 @@
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import FastAPI
+from fastapi.exceptions import HTTPException
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 
@@ -17,6 +18,8 @@ class JobCreate(SQLModel):
     role: str = Field(min_length=1, max_length=80)
     link: str = ""
 
+class JobUpdate(SQLModel):
+    status:Literal["saved","applied","interview","offer","rejected"]
 
 engine = create_engine("sqlite:///jobs.db")
 SQLModel.metadata.create_all(engine)
@@ -52,3 +55,39 @@ def list_jobs():
     with Session(engine) as session:
         jobs = session.exec(select(Job)).all()
     return jobs
+
+@app.get("/jobs/{job_id}")
+def get_job(job_id: int):
+    with Session(engine) as session:
+        job= session.get(Job, job_id)
+
+
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    return job
+
+@app.patch("/jobs/{job_id}")
+def update_job(job_id: int, data: JobUpdate):
+    with Session(engine) as session:
+        job = session.get(Job, job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+
+        job.status = data.status
+        session.commit()
+        session.refresh(job)
+
+    return job
+
+@app.delete("/jobs/{job_id}")
+def delete_job(job_id: int):
+    with Session(engine) as session:
+        job = session.get(Job, job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+
+        session.delete(job)
+        session.commit()
+
+    return {"deleted": job_id}
